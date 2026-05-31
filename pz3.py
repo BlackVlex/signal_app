@@ -1,55 +1,65 @@
 import tkinter as tk
 from tkinter import messagebox
 from matplotlib.figure import Figure
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from thinkdsp import CosSignal, SinSignal
-from utils import embed_plot, play_wave
-
-def stretch(wave, factor):
-    new_wave = wave.copy()
-    new_wave.ts /= factor
-    new_wave.framerate *= factor
-    return new_wave
+from utils import play_wave, stop_audio
 
 def setup_ui(parent, on_back):
-    tk.Label(parent, text="ПЗ3: Сложный сигнал и изменение скорости (stretch)", font=("Arial", 14, "bold"), bg="#ecf0f1").pack(pady=10)
-    tk.Button(parent, text="← Назад", command=on_back, bg="#e74c3c", fg="white").pack(anchor="w", padx=10)
+    tk.Label(parent, text="ПЗ3: Сложный сигнал и stretch", font=("Arial", 14, "bold"), bg="#ecf0f1").pack(pady=10)
+    tk.Button(parent, text="<- Назад", command=on_back, bg="#e74c3c", fg="white").pack(anchor="w", padx=10)
 
-    plot_frame = tk.Frame(parent, bg="white")
-    plot_frame.pack(fill="both", expand=True, padx=10, pady=10)
-    fig = Figure(figsize=(10, 4))
-    embed_plot(fig, plot_frame)
-    ax = fig.add_subplot(111)
+    btn_container = tk.Frame(parent, bg="#ecf0f1")
+    btn_container.pack(fill="x", padx=10, pady=10)
+    plot_container = tk.Frame(parent, bg="#ecf0f1")
+    plot_container.pack(fill="both", expand=True)
 
-    wave_orig = None
+    wave_orig = [None]
 
     def generate():
-        nonlocal wave_orig
-        # Сигнал из кратных (440, 880) и некратной (1000) частот
         sig = CosSignal(440) + SinSignal(880) + CosSignal(1000)
-        wave_orig = sig.make_wave(duration=2.0, framerate=44100)
+        wave_orig[0] = sig.make_wave(duration=2.0, framerate=44100)
+        spec = wave_orig[0].make_spectrum()
+
+        for w in plot_container.winfo_children(): w.destroy()
         
-        spec = wave_orig.make_spectrum()
-        ax.clear()
-        spec.plot(high=2000, ax=ax)
-        ax.set_title("Спектр сложного сигнала")
-        ax.set_xlabel("Частота (Гц)")
-        ax.set_ylabel("Амплитуда")
-        ax.grid(True)
-        fig.canvas.draw()
-        play_wave(wave_orig)
+        fig = Figure(figsize=(10, 7))
+        ax1 = fig.add_subplot(211)
+        ax2 = fig.add_subplot(212)
+        
+        # График сигнала
+        end_idx = int(0.01 * wave_orig[0].framerate)
+        ax1.plot(wave_orig[0].ts[:end_idx], wave_orig[0].ys[:end_idx], linewidth=0.5)
+        ax1.set_title("Сложный сигнал (440 + 880 + 1000 Гц)")
+        ax1.set_xlabel("Время (с)")
+        ax1.set_ylabel("Амплитуда")
+        ax1.grid(True)
+        
+        # График спектра (ИСПРАВЛЕНО: прямой вызов ax.plot)
+        idx = min(range(len(spec.fs)), key=lambda k: abs(spec.fs[k] - 2000))
+        ax2.plot(spec.fs[:idx], spec.amps[:idx])
+        ax2.set_title("Спектр сложного сигнала (до 2000 Гц)")
+        ax2.set_xlabel("Частота (Гц)")
+        ax2.set_ylabel("Амплитуда")
+        ax2.grid(True)
+        
+        fig.tight_layout()
+        tk.Label(plot_container, text="ПЗ3: Сигнал и спектр", bg="white", font=("Arial", 12, "bold")).pack(pady=5)
+        canvas = FigureCanvasTkAgg(fig, master=plot_container)
+        canvas.draw()
+        canvas.get_tk_widget().pack(fill="both", expand=True)
 
     def play_stretch(factor):
-        if not wave_orig:
+        if not wave_orig[0]:
             messagebox.showwarning("Внимание", "Сначала сгенерируйте сигнал!")
             return
-        w_stretched = stretch(wave_orig, factor)
-        play_wave(w_stretched)
-        messagebox.showinfo("Stretch", f"Воспроизведено с коэффициентом {factor}")
+        w = wave_orig[0].copy()
+        w.ts /= factor
+        w.framerate *= factor
+        play_wave(w)
 
-    tk.Button(parent, text="Генерировать сигнал и спектр", command=generate, font=("Arial", 12)).pack(pady=5)
-    
-    sf = tk.Frame(parent, bg="#ecf0f1")
-    sf.pack(pady=5)
-    tk.Label(sf, text="Изменение скорости:", bg="#ecf0f1").pack(side="left", padx=10)
-    tk.Button(sf, text="Замедлить (0.5x)", command=lambda: play_stretch(0.5)).pack(side="left", padx=5)
-    tk.Button(sf, text="Ускорить (2.0x)", command=lambda: play_stretch(2.0)).pack(side="left", padx=5)
+    tk.Button(btn_container, text="Генерировать", command=generate, width=15).pack(side="left", padx=5)
+    tk.Button(btn_container, text="Слушать оригинал", command=lambda: play_wave(wave_orig[0]) if wave_orig[0] else None, width=15, bg="#2ecc71", fg="white").pack(side="left", padx=5)
+    tk.Button(btn_container, text="Замедлить (0.5x)", command=lambda: play_stretch(0.5), width=15).pack(side="left", padx=5)
+    tk.Button(btn_container, text="Ускорить (2.0x)", command=lambda: play_stretch(2.0), width=15).pack(side="left", padx=5)
+    tk.Button(btn_container, text="Стоп", command=stop_audio, width=15, bg="#e74c3c", fg="white").pack(side="left", padx=5)

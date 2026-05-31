@@ -1,63 +1,66 @@
 import tkinter as tk
 import numpy as np
 from matplotlib.figure import Figure
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from thinkdsp import Signal, TriangleSignal, SquareSignal
-from utils import embed_plot
+from utils import play_wave, stop_audio
 
 class SawtoothSignal(Signal):
-    """Пилообразный сигнал (линейно растет от -1 до 1)"""
     def __init__(self, freq=440, amp=1.0, offset=0):
         self.freq = freq
         self.amp = amp
         self.offset = offset
-
     @property
-    def period(self):
-        return 1.0 / self.freq
-
+    def period(self): return 1.0 / self.freq
     def evaluate(self, ts):
         ts = np.asarray(ts)
         cycles = self.freq * ts + self.offset / (2 * np.pi)
         frac, _ = np.modf(cycles)
-        # Преобразуем [0, 1) в [-1, 1)
         return self.amp * (2 * frac - 1)
 
 def setup_ui(parent, on_back):
     tk.Label(parent, text="ПЗ5: Пилообразный сигнал и сравнение спектров", font=("Arial", 14, "bold"), bg="#ecf0f1").pack(pady=10)
-    tk.Button(parent, text="← Назад", command=on_back, bg="#e74c3c", fg="white").pack(anchor="w", padx=10)
+    tk.Button(parent, text="<- Назад", command=on_back, bg="#e74c3c", fg="white").pack(anchor="w", padx=10)
 
-    plot_frame = tk.Frame(parent, bg="white")
-    plot_frame.pack(fill="both", expand=True, padx=10, pady=10)
-    fig = Figure(figsize=(10, 6))
-    canvas = embed_plot(fig, plot_frame)
-    ax = fig.add_subplot(111)
+    btn_container = tk.Frame(parent, bg="#ecf0f1")
+    btn_container.pack(fill="x", padx=10, pady=10)
+    plot_container = tk.Frame(parent, bg="#ecf0f1")
+    plot_container.pack(fill="both", expand=True)
 
-    def run_comparison():
+    current_wave = [None]
+
+    def compare():
         freq = 440
         duration = 0.5
         framerate = 10000
-
-        # Создаем сигналы
         saw_wave = SawtoothSignal(freq).make_wave(duration=duration, framerate=framerate)
         tri_wave = TriangleSignal(freq).make_wave(duration=duration, framerate=framerate)
         squ_wave = SquareSignal(freq).make_wave(duration=duration, framerate=framerate)
+        current_wave[0] = saw_wave
 
-        # Вычисляем спектры
         saw_spec = saw_wave.make_spectrum()
         tri_spec = tri_wave.make_spectrum()
         squ_spec = squ_wave.make_spectrum()
 
-        ax.clear()
-        # Строим первые 80 гармоник
-        ax.plot(saw_spec.fs[:80], saw_spec.amps[:80], label='Пилообразный (1/n)', marker='.', linestyle='-', alpha=0.8)
-        ax.plot(tri_spec.fs[:80], tri_spec.amps[:80], label='Треугольный (1/n²)', marker='x', linestyle='-', alpha=0.8)
-        ax.plot(squ_spec.fs[:80], squ_spec.amps[:80], label='Прямоугольный (1/n нечётные)', marker='s', linestyle='-', alpha=0.8)
-
+        for w in plot_container.winfo_children(): w.destroy()
+        fig = Figure(figsize=(10, 6))
+        ax = fig.add_subplot(111)
+        ax.plot(saw_spec.fs[:80], saw_spec.amps[:80], label='Пилообразный (1/n)', marker='.', alpha=0.8)
+        ax.plot(tri_spec.fs[:80], tri_spec.amps[:80], label='Треугольный (1/n^2)', marker='x', alpha=0.8)
+        ax.plot(squ_spec.fs[:80], squ_spec.amps[:80], label='Прямоугольный (1/n нечётные)', marker='s', alpha=0.8)
         ax.set_title("Сравнение спектров (первые 80 гармоник)")
         ax.set_xlabel("Частота (Гц)")
         ax.set_ylabel("Амплитуда")
         ax.legend()
         ax.grid(True)
-        fig.canvas.draw()
+        tk.Label(plot_container, text="ПЗ5: Сравнение спектров", bg="white", font=("Arial", 12, "bold")).pack(pady=5)
+        canvas = FigureCanvasTkAgg(fig, master=plot_container)
+        canvas.draw()
+        canvas.get_tk_widget().pack(fill="both", expand=True)
 
-    tk.Button(parent, text="Сравнить спектры", command=run_comparison, font=("Arial", 12)).pack(pady=15)
+    def play_current():
+        if current_wave[0]: play_wave(current_wave[0])
+
+    tk.Button(btn_container, text="Сравнить спектры", command=compare, width=15).pack(side="left", padx=5)
+    tk.Button(btn_container, text="Слушать", command=play_current, width=15, bg="#2ecc71", fg="white").pack(side="left", padx=5)
+    tk.Button(btn_container, text="Стоп", command=stop_audio, width=15, bg="#e74c3c", fg="white").pack(side="left", padx=5)
