@@ -4,7 +4,7 @@ import importlib
 class MainApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("ЦОС: Практические работы")
+        self.root.title("Практические работы")
         self.root.geometry("1000x700")
         self.current_frame = None
 
